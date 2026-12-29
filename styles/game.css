@@ -1,0 +1,177 @@
+:root {
+  color-scheme: dark;
+  --ink: #f6efe2;
+  --card: #1d1830;
+  --hot: #ffc23c;
+  --hp: #e5484d;
+  --me: #3fb8af;
+  --display-font: "Alfa Slab One", Georgia, serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #120f1f;
+  color: var(--ink);
+  font:
+    15px/1.45 "Work Sans",
+    sans-serif;
+}
+
+canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+
+.hud,
+#flash {
+  position: fixed;
+  pointer-events: none;
+  user-select: none;
+}
+
+#flash {
+  inset: 0;
+  opacity: 0;
+}
+
+#top {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.bar {
+  width: 38%;
+  height: 14px;
+  border: 2px solid var(--ink);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+}
+
+#me {
+  background: var(--me);
+}
+
+#him {
+  background: var(--hp);
+}
+
+#gm {
+  background: var(--ink);
+}
+
+#stm {
+  background: #ff7a3c;
+}
+
+#surge {
+  background: var(--hot);
+}
+
+#low {
+  left: 20%;
+  right: 20%;
+  bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  text-align: center;
+}
+
+#low .bar {
+  width: 100%;
+}
+
+#msg {
+  top: 16%;
+  width: 100%;
+  text-align: center;
+  font: 28px var(--display-font);
+  color: var(--hot);
+  text-shadow: 0 2px 6px #000;
+}
+
+#beat {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--hot);
+  border-radius: 50%;
+  opacity: 0;
+}
+
+#menu {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: safe center;
+  overflow: auto;
+  background: #120f1fcc;
+}
+
+#menu[hidden] {
+  display: none;
+}
+
+.menu-card {
+  max-width: 460px;
+  margin: 12px;
+  padding: 18px 28px;
+  background: var(--card);
+}
+
+h1 {
+  margin: 0;
+  font: 28px var(--display-font);
+}
+
+.level-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+button {
+  padding: 10px 18px;
+  border: 0;
+  background: var(--hot);
+  color: var(--card);
+  font: 17px var(--display-font);
+  cursor: pointer;
+}
+
+summary {
+  cursor: pointer;
+}
+
+#binds {
+  padding-block: 8px;
+}
+
+.k {
+  margin: 2px;
+  padding: 4px 8px;
+  font: 13px sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+noscript {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--card);
+}

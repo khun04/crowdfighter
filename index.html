@@ -1,350 +1,135 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Crowd fighter</title>
-<meta name="claude:search" content="A first-person fighting game prototype with a boxer level and a kickboxer level. You slip, duck, guard and counter, and build up the crowd to hit harder. Played with keyboard and mouse.">
-<link href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&family=Work+Sans&display=swap" rel="stylesheet">
-<style>
-:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);color-scheme:dark;--ink:#f6efe2;--card:#1d1830;--hot:#ffc23c;--hp:#e5484d;--me:#3fb8af}
-html,body{margin:0;height:100%;overflow:hidden;background:#120f1f;color:var(--ink);font:15px/1.45 'Work Sans',sans-serif;user-select:none}
-canvas{position:fixed;inset:0;display:block}
-.hud,#flash{position:fixed;pointer-events:none}
-#flash{inset:0;opacity:0}
-#top{top:calc(12px + env(safe-area-inset-top,0px));left:16px;right:16px;display:flex;justify-content:space-between;gap:16px}
-.bar{width:38%;height:14px;border:2px solid var(--ink)}.bar i{display:block;height:100%;background:var(--me)}
-#low{left:20%;right:20%;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center}#low .bar{width:100%}
-#msg{top:16%;width:100%;text-align:center;font:28px 'Alfa Slab One',serif;color:var(--hot);text-shadow:0 2px 6px #000}
-#menu{position:fixed;inset:0;display:grid;place-items:center;background:#120f1fcc;overflow:auto}
-#menu div{background:var(--card);padding:18px 28px;max-width:460px;margin:12px}
-h1{font:28px 'Alfa Slab One',serif;margin:0}
-button{font:17px 'Alfa Slab One',serif;background:var(--hot);color:#1d1830;border:0;padding:10px 18px;margin-right:8px;cursor:pointer}
-.k{font:13px sans-serif;padding:4px 8px;margin:2px}
-#beat{top:calc(50% - 22px);left:calc(50% - 22px);width:40px;height:40px;border:3px solid var(--hot);border-radius:50%;opacity:0}
-</style>
-</head>
-<body>
-<div id="flash"></div><div class="hud" id="beat"></div>
-<div class="hud" id="top"><div class="bar"><i id="me"></i></div><div class="bar"><i id="him" style="background:var(--hp)"></i></div></div>
-<div class="hud" id="msg"></div>
-<div class="hud" id="low">Guard<div class="bar"><i id="gm" style="background:var(--ink)"></i></div>His posture<div class="bar"><i id="stm" style="background:#ff7a3c"></i></div><span id="mult"></span><div class="bar"><i id="surge" style="background:var(--hot)"></i></div></div>
-<div id="menu"><div>
-<h1>Crowd fighter</h1>
-<p>Hold guard alone for your head (dodges are prompts 1 to 3), or add a punch or kick button to guard that side (4 to 7). Punches are fast. Hit the next strike as the gold ring flashes to build a chain. Landed strikes cancel into anything. Last-moment dodges and guards are perfect: they fill his posture. When it breaks, finish with a hook or kick. F dashes. Heavy or repeated strikes into his guard get countered. He guards what he expects you to throw, and every hit slows his reactions. Low kicks delay him. You can’t dodge or guard mid-attack. A strike that differs from your last one and lands late in his wind-up interrupts him. H hides prompts, R restarts, M menu.</p>
-<p>Fight speed <input type="range" min="0.5" max="1.5" step="0.1" value="1" aria-label="Fight speed" oninput="speed=+this.value;spv.textContent=speed.toFixed(1)+'×, crowd gain '+gain().toFixed(2)+'×'"><br><span id="spv">1.0×, crowd gain 1.00×</span></p>
-<p>Your strike force <input type="range" min="0.5" max="3" step="0.1" value="1" aria-label="Strike force" oninput="force=+this.value;frc.textContent=force.toFixed(1)+'×'"> <span id="frc">1.0×</span></p>
-<button data-l="1">Level 1: boxer</button><button data-l="2">Level 2: kickboxer</button><p><label><input type="checkbox" checked onchange="look=this.checked"> Mouse look</label></p><details><summary>Keybinds (click one, then press the new key or button)</summary><div id="binds"></div></details>
-</div></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>
-const T=THREE,$=id=>document.getElementById(id),V=(x,y,z)=>new T.Vector3(x,y,z),min=Math.min,max=Math.max;
-const R=new T.WebGLRenderer({antialias:true});document.body.prepend(R.domElement);
-const scene=new T.Scene();scene.background=new T.Color(0x120f1f);
-const cam=new T.PerspectiveCamera(75,1,.05,60);cam.rotation.order='YXZ';scene.add(cam);
-function size(){R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}addEventListener('resize',size);size();
-scene.add(new T.HemisphereLight(0xfff2dd,0x302848,.9));
-const sun=new T.DirectionalLight(0xffffff,.6);sun.position.set(2,6,3);scene.add(sun);
-const mat=c=>new T.MeshLambertMaterial({color:c});
-function mesh(g,c,p,x=0,y=0,z=0){const m=new T.Mesh(g,mat(c));m.position.set(x,y,z);p.add(m);return m}
-const box=(w,h,d)=>new T.BoxGeometry(w,h,d),ball=r=>new T.SphereGeometry(r,16,12);
-mesh(box(7,.2,7),0x6d7fa8,scene,0,-.1,0);
-for(const h of[.5,.9,1.3])for(const s of[-1,1]){mesh(box(7,.04,.04),0xe5484d,scene,0,h,s*3.4);mesh(box(.04,.04,7),0xe5484d,scene,s*3.4,h,0)}
-const fans=new T.InstancedMesh(ball(.22),mat(0xffffff),500),seat=[],o=new T.Object3D();
-for(let i=0;i<500;i++){const a=i*2.39996,r=5+(i%5)*.8;seat.push([Math.cos(a)*r,.4+(i%5)*.45,Math.sin(a)*r,a*7]);fans.setColorAt(i,new T.Color().setHSL((i%17)/17,.35,.45))}
-scene.add(fans);
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="A first-person fighting game with boxer and kickboxer levels. Slip, duck, guard and counter to build up the crowd."
+    />
+    <title>Crowd fighter</title>
+    <link rel="stylesheet" href="./styles/game.css" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Alfa+Slab+One&amp;family=Work+Sans&amp;display=swap"
+    />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.module.js"
+        }
+      }
+    </script>
+    <script type="module" src="./src/main.js"></script>
+  </head>
+  <body>
+    <div id="flash" aria-hidden="true"></div>
+    <div class="hud" id="beat" aria-hidden="true"></div>
 
-const foe=new T.Group();foe.rotation.order='YXZ';scene.add(foe);
-const torso=new T.Group();torso.position.y=.95;foe.add(torso);
-mesh(box(.5,.62,.28),0xc98f6b,torso,0,.33,0);const shorts=mesh(box(.52,.2,.3),0xe5484d,torso,0,.04,0);
-const head=mesh(ball(.17),0xc98f6b,torso,0,.82,0);
-for(const s of[-1,1])mesh(ball(.028),0x111111,head,s*.06,.02,.16);
-// limbs: 0 left hand, 1 right hand, 2 left foot, 3 right foot
-const limbs=[[torso,.28,.55,0,.17,.55,.34],[torso,-.28,.55,0,-.17,.55,.26],[foe,.15,.95,0,.17,.1,.2],[foe,-.15,.95,0,-.17,.1,-.15]].map(([par,x,y,z,gx,gy,gz],i)=>({par,root:V(x,y,z),guard:V(gx,gy,gz),b:mesh(ball(i<2?.13:.12),0xc02b36,par),s:mesh(box(i<2?.1:.16,i<2?.1:.16,1),0xc98f6b,par)}));
+    <div class="hud" id="top">
+      <div
+        class="bar"
+        role="meter"
+        aria-label="Your health"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="100"
+      >
+        <span class="bar-fill" id="me"></span>
+      </div>
+      <div
+        class="bar"
+        role="meter"
+        aria-label="Opponent health"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="100"
+      >
+        <span class="bar-fill" id="him"></span>
+      </div>
+    </div>
 
-const mine=[-1,1].map(s=>({g:mesh(ball(.1),0x3fb8af,cam),s}));
-const legs=[-1,1].map(s=>({g:mesh(box(.14,.14,.5),0x3fb8af,cam),s}));
-const tags=[1,2,3,4,5,6,7].map(n=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#ffc23c';x.beginPath();x.arc(32,32,30,0,7);x.fill();x.fillStyle='#000';x.font='bold 44px sans-serif';x.textAlign='center';x.fillText(n,32,48);return new T.CanvasTexture(c)});
-const tag=new T.Sprite(new T.SpriteMaterial({map:tags[0],depthTest:false}));tag.scale.set(.2,.2,1);scene.add(tag);
+    <div class="hud" id="msg" role="status"></div>
 
-const A=(limb,w,tx,ty,def,dmg,twist,roll,arc,num)=>({limb,w:V(...w),tx,ty,def,dmg,twist,roll,arc,num});
-const ATK=[
-A(0,[.3,.6,.05],0,.69,'r',12,.25,0,0,0),A(1,[-.45,.58,-.08],0,.69,'l',16,-.55,0,0,1),
-A(0,[.8,.65,.1],-.15,.69,'d',20,.6,-.2,.45,2),A(1,[-.8,.65,.1],.15,.69,'d',20,-.6,.2,-.45,2),
-A(3,[-.75,.85,0],.1,1.15,'L',20,-.5,-.25,-.35,3),A(2,[.75,.85,0],-.1,1.15,'R',18,.5,.25,.35,4),
-A(3,[-.7,.25,-.1],.1,.45,'LL',14,-.3,-.1,-.25,5),A(2,[.7,.25,-.1],-.1,.45,'LR',12,.3,.1,.25,6)];
-const COMBOS={1:[[0],[0],[1],[0,1],[2],[0,0],[3],[0,1,2],[1,2],[0,0,1],[0,1,0,3]],
-2:[[6],[7],[4],[5],[0,6],[1,5],[3],[0,1,7],[2,4],[0,1,2,6],[5,1,3],[7,0,4]]};
-// player moves: damage, duration
-const MOVES={jab:[7,.38],cross:[11,.5],lhook:[16,.7],rhook:[18,.74],llow:[12,.72],rlow:[13,.74],lbody:[22,.95],rbody:[24,1]};
-var speed=1,W={},force=1;const gain=()=>speed**(speed<1?3:2);
-let S,LV=1,keys={},mb=-1,prompts=true,playing=false;
-function reset(){const hp=LV>1?380:260;S={p:V(0,0,1),b:V(0,0,-.6),hp:100,boss:hp,max:hp,surge:0,g:100,broken:0,state:'idle',t:1.5,dur:1.5,ci:0,step:0,atk:0,dodge:'',dt:0,lock:0,mv:null,mt2:0,hit:true,cd:0,last:'',ko:0,fall:0,fv:0,w:0,wv:0,msg:'',mt:0,time:0,shake:0,fl:0,fc:'',stop:0,poise:0,y:0,vy:0,yo:0,po:0,kv:V(0,0,0),vel:V(0,0,0),sp:[0,1,2,3,4,5].map(()=>[0,0]),gd:'rest',daze:0,see:0,seen:'',nxt:0,want:'',end:-9,q:'',md:1,hist:[],rip:0,pow:1,post:0,broke:0,slow:0,chain:0,ok:false,hitAt:-9,gt:-9,dashT:0,rag:null,down:0,stun:0,bal:0,hx:0,hv:0,pdown:0,pbal:0};torso.rotation.set(0,0,0);
- const col=LV>1?0x8a4fd0:0xc02b36;limbs.forEach(l=>l.b.material.color.setHex(col));shorts.material.color.setHex(col)}
-reset();
-const say=m=>{S.msg=m;S.mt=.9},heat=n=>S.surge=max(0,min(100,S.surge+(n>0?n*gain():n))),flash=(c,v)=>{S.fc=c;S.fl=v};
-const go=(state,dur)=>{S.state=state;S.t=S.dur=dur};
+    <div class="hud" id="low">
+      <span id="guard-label">Guard</span>
+      <div
+        class="bar"
+        role="meter"
+        aria-labelledby="guard-label"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="100"
+      >
+        <span class="bar-fill" id="gm"></span>
+      </div>
+      <span id="posture-label">His posture</span>
+      <div
+        class="bar"
+        role="meter"
+        aria-labelledby="posture-label"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <span class="bar-fill" id="stm"></span>
+      </div>
+      <span id="mult"></span>
+      <div
+        class="bar"
+        role="meter"
+        aria-label="Crowd surge"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+      >
+        <span class="bar-fill" id="surge"></span>
+      </div>
+    </div>
 
-const DEF={fwd:['Forward','KeyW'],back:['Back','KeyS'],left:['Left','KeyA'],right:['Right','KeyD'],sl:['Slip left','KeyQ'],sr:['Slip right','KeyE'],duck:['Duck','Space'],dash:['Dash','KeyF'],guard:['Guard','KeyC'],heavy:['Hook/body','ShiftLeft'],pl:['Left punch','Mouse0'],pr:['Right punch','Mouse2'],kl:['Left kick','Mouse4'],kr:['Right kick','Mouse3'],kl2:['Left kick 2','KeyZ'],kr2:['Right kick 2','KeyX']};
-let B={},bind=null,bound=0,look=true;
-for(const k in DEF)B[k]=DEF[k][1];
-try{Object.assign(B,JSON.parse(localStorage.getItem('cfb')))}catch(e){}
-const held=a=>keys[B[a]];
-const zone=()=>{if(!held('guard')||S.broken>0||S.ko||S.mt2>0&&!(S.hit&&S.ok))return'';for(const[a,z]of[['pl','L'],['pr','R'],['kl','LL'],['kr','LR'],['kl2','LL'],['kr2','LR']])if(held(a))return z;return'H'};
-const draw=()=>$('binds').innerHTML=Object.keys(DEF).map(a=>`<button class="k" data-a="${a}">${DEF[a][0]}: ${bind===a?'press…':B[a].replace(/^Key|(?<=Shift|Alt)Left$/,'')}</button>`).join('');
-draw();
-$('binds').onclick=e=>{const a=e.target.dataset.a;if(a&&Date.now()-bound>300){bind=a;draw()}};
-let ac,noise,roar;
-function audio(){if(ac)return;try{ac=new AudioContext();noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;roar=ac.createGain();roar.gain.value=0;const n=ac.createBufferSource(),f=ac.createBiquadFilter();n.buffer=noise;n.loop=true;f.type='bandpass';f.frequency.value=600;n.connect(f).connect(roar).connect(ac.destination);n.start()}catch(e){ac=null}}
-function hiss(hz,dur,vol){if(!ac)return;const n=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain(),t=ac.currentTime;n.buffer=noise;f.frequency.value=hz;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(f).connect(g).connect(ac.destination);n.start(t);n.stop(t+dur)}
-function thud(hz,dur,vol){if(!ac)return;const n=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;n.frequency.setValueAtTime(hz,t);n.frequency.exponentialRampToValueAtTime(hz/3,t+dur);g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(g).connect(ac.destination);n.start(t);n.stop(t+dur)}
-const bits=[...Array(60)].map(()=>{const m=mesh(box(.035,.035,.035),0xffe9b0,scene);m.visible=false;return{m,v:V(0,0,0),t:0}});let bi=0;
-function burst(at,n){for(let i=0;i<n;i++){const b=bits[bi++%60];b.m.position.copy(at);b.v.set(Math.random()-.5,Math.random()*.8,Math.random()-.5).multiplyScalar(3.5);b.t=.5}}
-mesh(box(.06,.08,.09),0xb07a58,head,0,-.03,.17);mesh(box(.3,.09,.3),0x221a18,head,0,.14,-.02);
-const stick=(r,w,c)=>({r,m:mesh(box(w,w,1),c,cam)});
-const fore=[-1,1].map(k=>stick(V(k*.45,-.65,-.15),.09,0xd9a57e)),shin=[-1,1].map(k=>stick(V(k*.3,-1.45,-.1),.14,0xd9a57e));
-legs.forEach(l=>l.g.scale.set(1.2,1,.55));
-document.querySelectorAll('button[data-l]').forEach(b=>b.onclick=()=>{LV=+b.dataset.l;W={};reset();audio();$('menu').style.display='none';b.blur();playing=true;window.focus();if(look)try{const r=R.domElement.requestPointerLock();r&&r.catch(()=>{})}catch(e){}});
-const isL=m=>m==='jab'||m[0]==='l',isKick=m=>/low|body/.test(m);
-// Combo speed: weight transfer favours alternating sides; kick after kick is slow
-function flow(a,b){const same=isL(a)===isL(b);if(isKick(a))return isKick(b)?(same?1.5:1.3):(same?.9:1.05);if(a==='jab'&&b==='jab')return .85;return same?1.2:.78}
-const zoneOf=m=>/body/.test(m)?'m':/low/.test(m)?'l':/hook/.test(m)?'s':'c';
-const COST={jab:10,cross:16,lhook:25,rhook:25,llow:22,rlow:22,lbody:34,rbody:34};
-function press(a){
- if(S.ko||S.pdown>0||held('guard'))return;
- if(S.cd>0&&!(S.hit&&S.ok)){if(!S.hit)S.chain=0;if(S.cd<.3)S.q=a;return}
- const left=a[1]==='l',kick=a[0]==='k',heavy=held('heavy');
- if(kick&&LV<2)return say('Kicks unlock in level 2');
- const mv=kick?(left?'l':'r')+(heavy?'body':'low'):heavy?(left?'lhook':'rhook'):left?'jab':'cross';
- const beat=S.ok&&S.time-S.hitAt<.22;S.chain=beat?S.chain+1:S.time-S.hitAt>.8?0:S.chain;
- S.pow=(S.rip>0?1.5:1)*(1+.08*min(6,S.chain));S.rip=0;S.ok=false;S.q='';
- S.md=MOVES[mv][1]*max(.65,1-.06*S.chain)*(S.mv&&S.time-S.end<.45?flow(S.mv,mv):1);
- const to=S.b.clone().sub(S.p);if(to.length()>1.35)S.vel.addScaledVector(to.normalize(),3.5);
- S.mv=mv;S.mt2=S.md;S.cd=S.md+.06;S.end=S.time+S.md;S.hit=false;hiss(kick?500:1400,kick?.25:.1,.12);
- // he sees it, then needs a human reaction time to move his guard
- S.seen=zoneOf(mv);S.see=.16+Math.random()*.16+S.daze+(S.state==='open'?.12:0)+(S.gd!=='rest'&&S.gd!==S.seen?.08:0);
-}
-function down(c){
- if(bind){if(c!=='Escape'&&!/Control|Meta|Key[RHM]$/.test(c)){for(const k in B)if(B[k]===c)B[k]=B[bind];B[bind]=c;try{localStorage.setItem('cfb',JSON.stringify(B))}catch(e){}}bind=null;bound=Date.now();return draw()}
- if(!playing)return;
- keys[c]=true;if(c===B.guard)S.gt=S.time;
- if(c==='KeyR')reset();
- if(c==='KeyM'){playing=false;keys={};$('menu').style.display='';document.exitPointerLock&&document.exitPointerLock();if(roar)roar.gain.value=0}
- if(c==='KeyH'){prompts=!prompts;say(prompts?'Prompts on':'Prompts off')}
- for(const a in B)if(B[a]===c){
-  if(a==='dash'&&S.pdown<=0&&S.time>S.dashT){S.dashT=S.time+.5;const f=S.b.clone().sub(S.p).normalize(),sd=(held('right')?1:0)-(held('left')?1:0),fw=(held('fwd')?1:0)-(held('back')?1:0)||(sd?0:1);S.vel.copy(f).multiplyScalar(fw).addScaledVector(V(-f.z,0,f.x),sd).setLength(9);hiss(1800,.2,.2)}
-  const d={sl:'l',sr:'r',duck:'d'}[a];
-  if(d&&S.lock<=0&&!S.ko&&(S.mt2<=0||S.hit&&S.ok)&&S.pdown<=0){S.mt2=0;S.cd=0;S.dodge=d;S.dt=.4;S.lock=.55;hiss(900,.15,.07)}
-  if(/^(pl|pr|kl|kr)/.test(a))press(a);
- }
-}
-const code=e=>e.code==='ShiftRight'?'ShiftLeft':e.code;
-addEventListener('keydown',e=>{if(bind||playing&&e.code==='Space')e.preventDefault();if(!e.repeat)down(code(e))});
-addEventListener('keyup',e=>keys[code(e)]=false);
-addEventListener('blur',()=>keys={});
-addEventListener('contextmenu',e=>e.preventDefault());
-addEventListener('mousedown',e=>{if(bind||playing){e.preventDefault();down('Mouse'+e.button)}});
-addEventListener('mouseup',e=>{if(e.button>2)e.preventDefault();keys['Mouse'+e.button]=false});
-addEventListener('auxclick',e=>e.preventDefault());
-addEventListener('mousemove',e=>{if(playing&&look){S.yo=max(-1,min(1,S.yo-e.movementX*.003));S.po=max(-.5,min(.4,S.po-e.movementY*.002))}});
+    <main id="menu" aria-labelledby="game-title">
+      <div class="menu-card">
+        <h1 id="game-title">Crowd fighter</h1>
+        <p>
+          Hold guard alone for your head (dodges are prompts 1 to 3), or add a punch or kick button
+          to guard that side (4 to 7). Punches are fast. Hit the next strike as the gold ring
+          flashes to build a chain. Landed strikes cancel into anything. Last-moment dodges and
+          guards fill his posture. When it breaks, finish with a hook or kick. F dashes.
+        </p>
+        <p>
+          Heavy or repeated strikes into his guard get countered. He guards what he expects you to
+          throw, and every hit slows his reactions. Low kicks delay him. You can’t dodge or guard
+          mid-attack. A strike that differs from your last one and lands late in his wind-up
+          interrupts him. H hides prompts, R restarts, M opens the menu.
+        </p>
 
-// head pitch, head turn, head roll, torso fold, torso tilt, knee dip, knockback
-const REACT={jab:[-9,0,0,-1,0,0,.5],cross:[-12,-7,0,-3,0,0,1.1],lhook:[-3,16,-7,0,-3,0,1.2],rhook:[-3,-16,7,0,3,0,1.3],llow:[2,0,-4,1,5,3,.4],rlow:[2,0,4,1,-5,3,.4],lbody:[9,4,0,11,-3,1,2.4],rbody:[9,-4,0,11,3,1,2.6]};
-const DAZE={jab:.15,cross:.19,lhook:.23,rhook:.23,llow:.17,rlow:.17,lbody:.2,rbody:.2};
-// Brain: learns which guard would have blocked you, given your last two strikes
-const zones=()=>LV>1?['c','s','m','l']:['c','s'];
-const feats=()=>{const[a='-',b='-']=S.hist;return['*',a,'2'+b,b+'>'+a]};
-function probs(f){const e=zones().map(z=>Math.exp(1.5*f.reduce((n,x)=>n+(W[z+x]||0),0))),t=e.reduce((a,b)=>a+b);return e.map(v=>v/t)}
-function learn(zn){const f=feats(),pr=probs(f);zones().forEach((z,i)=>f.forEach(x=>W[z+x]=(W[z+x]||0)*.9+.5*((z===zn)-pr[i])))}
-function predict(){const pr=probs(feats());let r=Math.random(),i=0;while(i<pr.length-1&&(r-=pr[i])>0)i++;return zones()[i]}
-// impulse in newton seconds; a 75 kg body
-const IMP={jab:15,cross:28,lhook:34,rhook:38,llow:45,rlow:50,lbody:65,rbody:75};
-function land(){
- const mv=S.mv,zn=zoneOf(mv),f=S.b.clone().sub(S.p),dist=f.length();f.normalize();
- if(!S.rag)return;
- if(S.down>0)return say('He is down');
- if(dist>1.85||Math.abs(S.yo)>.6)return say('Missed');
- const fresh=S.last!==mv,cutIn=S.state==='wind'&&fresh&&S.t<S.dur*.55;
- if(cutIn){go('open',.85);S.cut=true;S.slow=.3}
- const broke=S.broke>0,fin=broke&&IMP[mv]>30,open=cutIn||broke||S.gd!==zn,m=1+S.surge/50;
- const J=(fin?2.2:1)*IMP[mv]*S.pow*force*m*(1+.25*max(-1,min(2,S.vel.dot(f)))),Je=open?J:J*.25;
- const dir=f.clone();if(mv!=='jab'&&mv!=='cross')dir.addScaledVector(V(-f.z,0,f.x),isL(mv)?.9:-.9);dir.y=mv==='cross'?.3:.1;dir.normalize();
- const ids=zn==='m'?[1,2,3,4]:zn==='l'?(isL(mv)?[10,12]:[9,11]):[0];
- ids.forEach(i=>{const q=S.rag[i];q.v.addScaledVector(dir,Je/ids.length/q.m);q.sl=min(1,(q.sl||0)+Je/70)});
- S.kv.addScaledVector(f,Je/55);S.stun=min(.7,S.stun+Je/220);S.bal+=Je*(zn==='l'?1.4:1);
- const k=min(2.5,J/40);S.stop=open?.03+.05*k:.02;S.shake=open?.05*k+.02:.02;burst(S.rag[ids[0]].p,open?6+k*8|0:3);
- thud(isKick(mv)?110:220,.1+k/10,.5);hiss(open?2500:600,.06,open?.3:.1);if(open&&J>30)thud(60,.35,.8);
- learn(zn);S.hist.unshift(mv);S.want=predict();S.nxt=.22+S.daze*.5;S.daze=min(.6,S.daze+DAZE[mv]);
- if(zn==='l'&&S.state==='idle')S.t+=.3;
- S.last=mv;S.ok=open;S.post=min(100,S.post+J*(open?.18:.25));
- if(open){S.boss-=J*.45*(fresh?1:.5)*(cutIn?1.5:1);flash('#fff',min(.5,J/250));heat(cutIn?18:fresh?10:0);say((cutIn?'Interrupted! ':fresh?'':'Seen it. ')+Math.round(J)+' N·s')}
- else{S.boss-=J*.06;say('Blocked');S.cd+=.3;
-  // careless swings get answered: heavy or repeated strikes into his guard
-  if(S.state==='idle'&&(!fresh||IMP[mv]>30)){S.atk=zn==='c'?1:zn==='s'?0:zn==='m'?6:5;S.step=99;S.cut=false;go('wind',.55);say('He counters!')}}
- if(fin){S.post=0;S.broke=0;S.down=3;S.bal=0;S.boss-=20;S.rag.forEach(q=>{q.v.addScaledVector(dir,5);q.v.y+=2.5});S.slow=1;go('idle',3.6);say('Finisher!');heat(30)}
- if(S.bal>120){S.bal=0;S.down=2.8;S.seen='';S.cut=true;go('idle',3.4);heat(15);say('He’s down!')}
-}
-// guard poses: left hand, right hand, left foot
-const POSE={rest:[[.17,.62,.34],[-.17,.62,.28]],c:[[.07,.8,.34],[-.07,.8,.32]],s:[[.27,.82,.14],[-.27,.82,.14]],m:[[.2,.27,.3],[-.2,.27,.3]],l:[[.17,.55,.34],[-.17,.55,.26],[.15,.55,.36]]};
-function defend(dt){
- S.see-=dt;S.nxt-=dt;S.daze=max(0,S.daze-.15*dt);
- if(S.seen&&S.see<=0){S.gd=S.seen;S.seen=''}
- if(S.want&&S.nxt<=0&&!S.seen&&S.mt2<=0){S.gd=S.want;S.want=''}
- if(S.time-S.end>1.8)S.gd='rest';
- const P=POSE[S.gd];[0,1,2].forEach(i=>limbs[i].guard.lerp(V(...(P[i]||[.15,.1,.2])),1-Math.exp(-22*dt)));
- if(S.q&&S.cd<=0){const a=S.q;S.q='';press(a)}
-}
-// head, shoulders, hips, elbows, hands, knees, feet
-const MASS=[5,9,9,9,9,2.5,2.5,2,2,7,7,4,4],RAD=[.17,.11,.11,.11,.11,.065,.065,.13,.13,.09,.09,.11,.11];
-const BONES=[[0,1],[0,2],[1,2],[3,4],[1,3],[2,4],[1,4],[2,3],[1,5],[5,7],[2,6],[6,8],[3,9],[9,11],[4,10],[10,12]];
-const joints=RAD.map((r,i)=>mesh(ball(r),i>2&&i<5?0x333348:0xc98f6b,scene));
-for(const x of[-.06,.06])mesh(ball(.028),0x111111,joints[0],x,.02,.16);
-const rods=BONES.map((b,i)=>i>7?mesh(box(i>11?.14:.09,i>11?.14:.09,1),0xc98f6b,scene):null);
-const chest=mesh(box(.46,.62,.27),0xc98f6b,scene),trunks=mesh(box(.48,.2,.29),0xe5484d,chest,0,-.24,0);
-function targets(){
- const L=(x,y)=>torso.localToWorld(V(x,y,0)),at=o=>o.getWorldPosition(V(0,0,0));
- const sh=[L(.25,.55),L(-.25,.55)],hip=[L(.15,0),L(-.15,0)],hand=[at(limbs[0].b),at(limbs[1].b)],foot=[at(limbs[2].b),at(limbs[3].b)];
- const mid=(a,b,dy)=>a.clone().add(b).multiplyScalar(.5).add(V(0,dy,0));
- return[at(head),...sh,...hip,mid(sh[0],hand[0],-.14),mid(sh[1],hand[1],-.14),...hand,mid(hip[0],foot[0],.03),mid(hip[1],foot[1],.03),...foot];
-}
-function phys(dt){
- foe.visible=false;const to=targets();
- if(!S.rag){S.rag=to.map((t,i)=>({p:t.clone(),v:V(0,0,0),t:t.clone(),m:MASS[i]}));S.len=BONES.map(([a,b])=>to[a].distanceTo(to[b]))}
- const G=S.rag,str=S.ko===1?0:max(0,1-S.down/1.2)*(1-S.stun),act=S.state==='wind'||S.state==='strike'?ATK[S.atk].limb:-1;
- const fast=act<0?[]:[[5,7],[6,8],[9,11],[10,12]][act];
- S.down=max(0,S.down-dt);S.stun=max(0,S.stun-1.5*dt);S.bal=max(0,S.bal-45*dt);
- if(dt>0){const h=dt/4;
-  const vt=G.map((q,i)=>to[i].clone().sub(q.t).divideScalar(dt).clampLength(0,8));
-  for(let n=0;n<4;n++){
-   G.forEach((q,i)=>{
-    const quick=fast.includes(i),k=quick?900:260,c=quick?55:24,st=str*(1-(q.sl||0)*.92);
-    const a=to[i].clone().sub(q.p).multiplyScalar(k).addScaledVector(vt[i].clone().sub(q.v),c).multiplyScalar(st);a.y-=9.8*(1-st);
-    q.v.addScaledVector(a,h);q.p.addScaledVector(q.v,h);
-    if(q.p.y<RAD[i]){q.p.y=RAD[i];q.v.x*=.9;q.v.z*=.9;if(q.v.y<0)q.v.y*=-.2}
-    for(const x of['x','z'])if(Math.abs(q.p[x])>3.3){q.p[x]=Math.sign(q.p[x])*3.3;q.v[x]*=-.4}
-   });
-   for(let it=0;it<2;it++)BONES.forEach(([a,b],j)=>{
-    const A=G[a],B=G[b],d=B.p.clone().sub(A.p),len=d.length()||1,want=str>.5?to[a].distanceTo(to[b]):S.len[j],e=(len-want)/len,wa=B.m/(A.m+B.m);
-    A.p.addScaledVector(d,e*wa);A.v.addScaledVector(d,e*wa/h*.5);B.p.addScaledVector(d,-e*(1-wa));B.v.addScaledVector(d,-e*(1-wa)/h*.5);
-   });
-  }
-  G.forEach((q,i)=>{q.t.copy(to[i]);q.sl=max(0,(q.sl||0)-2.2*dt)});
- }
- if(S.down>1.2)S.b.set((G[3].p.x+G[4].p.x)/2,0,(G[3].p.z+G[4].p.z)/2);
- const x=G[1].p.clone().sub(G[2].p).normalize(),up=G[1].p.clone().add(G[2].p).sub(G[3].p).sub(G[4].p).normalize(),z=x.clone().cross(up).normalize();
- chest.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(up.clone().cross(z),up,z));
- chest.position.set(0,0,0);[1,2,3,4].forEach(i=>chest.position.addScaledVector(G[i].p,.25));
- joints.forEach((j,i)=>j.position.copy(G[i].p));joints[0].quaternion.copy(chest.quaternion);
- [7,8,11,12].forEach((i,l)=>{joints[i].material.color.copy(limbs[l].b.material.color);joints[i].material.emissive.copy(limbs[l].b.material.emissive)});
- trunks.material.color.copy(shorts.material.color);
- BONES.forEach(([a,b],i)=>{const r=rods[i];if(!r)return;r.position.copy(G[a].p).add(G[b].p).multiplyScalar(.5);r.scale.z=G[a].p.distanceTo(G[b].p);r.lookAt(G[b].p)});
-}
-function impact(){
- const a=ATK[S.atk],z=zone(),f=S.b.clone().sub(S.p).normalize(),J=[15,28,36,36,65,65,45,45][S.atk]*(1+.25*max(-1,min(2,S.vel.dot(f))));
- if(S.pdown>0)return;
- if(S.p.distanceTo(S.b)>1.8)return say('Out of range');
- if(S.dt>0&&S.dodge===a.def){heat(12);const pf=S.dt>.22;S.rip=1.2;S.ok=S.hit=true;S.hitAt=S.time;S.cd=S.mt2=0;S.post=min(100,S.post+(pf?22:8));if(pf){S.slow=.4;return say('Perfect!')}return say(a.def==='d'?'Ducked':'Slipped')}
- if(z===a.def||(z==='H'&&['r','l','d'].includes(a.def))){
-  const par=S.time-S.gt<.2;S.g-=par?0:J*.7;S.rip=1.2;S.post=min(100,S.post+(par?25:6));if(par){S.slow=.35;S.ok=S.hit=true;S.hitAt=S.time;S.cd=0;thud(600,.15,.4)}S.vel.addScaledVector(f,-J/60);heat(z==='H'?4:12);S.shake=.03;
-  if(S.g<=0){S.g=0;S.broken=2;return say('Guard broken')}
-  return say(par?'Parry!':a.def.length>1?'Checked':'Guarded');
- }
- S.hp-=J*.4;S.vel.addScaledVector(f,-J/20);S.hv+=J/9*(a.limb%2?1:-1);S.pbal+=J;if(S.pbal>100){S.pbal=0;S.pdown=1.8}heat(-30);S.last='';S.shake=.09;flash('#e5484d',.5);say(S.pdown>0?'You’re down!':'Hit, '+Math.round(J)+' N·s');thud(90,.3,.7);S.stop=.09;S.hit=true;S.mt2=0;S.cd=.35;
-}
-function think(dt){
- S.t-=dt;if(S.t>0)return;
- const list=COMBOS[LV],c=list[S.ci];
- if(S.state==='idle'){if(S.p.distanceTo(S.b)>1.6){S.t=.1;return}S.step=0;S.atk=c[0];S.cut=false;go('wind',c[0]>3?.75:.65)}
- else if(S.state==='wind'){go('strike',S.atk>3?.22:.18);hiss(700,.18,.15)}
- else if(S.state==='strike'){impact();if(++S.step<c.length)go('back',.14);else go('open',1.2)}
- else if(S.state==='back'){S.atk=c[S.step];go('wind',S.atk>3?.5:.42)}
- else{S.ci=S.ci+1<list.length?S.ci+1:4;go('idle',.8)}
-}
-function update(dt){
- if(S.stop>0){S.stop-=dt;dt*=.08}else if(S.slow>0){S.slow-=dt;dt*=.35}
- S.time+=dt;S.mt-=dt;S.dt-=dt;S.lock-=dt;S.cd-=dt;S.broken-=dt;S.poise=max(0,S.poise-dt);S.shake*=Math.exp(-9*dt);S.fl=max(0,S.fl-2*dt);S.yo*=Math.exp(-.7*dt);
- const f=S.b.clone().sub(S.p).setY(0).normalize(),right=V(-f.z,0,f.x),gz=zone();
- const fw=(held('fwd')?1:0)-(held('back')?1:0),sd=(held('right')?1:0)-(held('left')?1:0);
- if(!S.ko){
-  S.vel.lerp(f.clone().multiplyScalar(fw*2.1).addScaledVector(right,sd*1.9).multiplyScalar(S.pdown>0?0:gz?.6:1),1-Math.exp(-11*dt));
-  S.p.addScaledVector(S.vel,dt);S.p.x=max(-3,min(3,S.p.x));S.p.z=max(-3,min(3,S.p.z));
-  const d=S.p.distanceTo(S.b);
-  if((S.state==='idle'||S.state==='wind')&&d>1.35)S.b.addScaledVector(f,-1.3*dt);
-  if(S.state==='idle')S.b.addScaledVector(right,Math.sin(S.time*.9)*.5*dt);
-  if(d<.95)S.p.addScaledVector(f,d-.95);
-  if(!gz)S.g=min(100,S.g+20*dt);
-  heat(-2*dt);think(dt);defend(dt);S.rip-=dt;if(S.time-S.end>1.2)S.post=max(0,S.post-6*dt);if(S.broke>0){S.broke-=dt;if(S.broke<=0)S.post=40}
-  if(S.mv){S.mt2-=dt;if(!S.hit&&S.mt2<S.md*.4){S.hit=true;S.hitAt=S.time;land()}}
-  if(S.post>=100&&S.broke<=0){S.broke=2.4;S.seen='';S.cut=true;go('open',2.4);S.slow=.5;say('Posture broken! Hit him heavy')}
-  if(S.boss<=0){S.ko=1;const m=1+S.surge/50;S.rag&&S.rag.forEach(q=>{q.v.addScaledVector(f,(1.5+m)*force);q.v.y+=1.5+m*.5});thud(70,.8,1);hiss(900,1.5,.5);say('Knockout! R rematch, M menu')}
-  else if(S.hp<=0){S.ko=2;say('You are down. R to retry')}
- }else S.mt=1;
- S.b.addScaledVector(S.kv,dt);S.kv.multiplyScalar(Math.exp((S.ko===1?-1:-5)*dt));
- for(const k of['x','z'])if(Math.abs(S.b[k])>3.2){S.b[k]=Math.sign(S.b[k])*3.2;S.kv[k]*=-.6}
- if(roar)roar.gain.value=playing?.02+S.surge/700:0;
- // your limbs
- const mv=S.mv,q=mv&&S.mt2>0?1-S.mt2/S.md:0,k=q<=0?0:q<.35?-.4*Math.sin(q/.35*Math.PI/2):q<.6?-.4+1.4*((q-.35)/.25)**2:q<.72?1:Math.cos((q-.72)/.28*Math.PI/2);
- mine.forEach(h=>{
-  const L=h.s<0,hook=mv===(L?'lhook':'rhook'),j=hook||mv===(L?'jab':'cross')?k:0,p=h.g.position;
-  p.set(h.s*(hook?.3+.35*j-.55*j*j:.3-.26*j),-.3+.22*j+Math.sin(S.time*4+h.s)*.01,-.55-(hook?.55:.75)*j);
-  if(gz==='H')p.set(h.s*.17,-.1,-.45);
-  if(gz===(L?'L':'R'))p.set(h.s*.34,-.3,-.45);
- });
- legs.forEach(l=>{
-  const n=l.s<0?'l':'r',body=mv&&mv.endsWith('body'),j=mv&&mv[0]===n&&(body||mv.endsWith('low'))?k:0,p=l.g.position;
-  p.set(l.s*(.35+.35*j-.65*j*j),-1.5+j*(body?1.2:.9),-.4-.75*j);
-  if(gz===(l.s<0?'LL':'LR'))p.set(l.s*.3,-.45,-.75);
-  l.g.rotation.set(.3,j*l.s*1.1,0);
- });
- // camera
- const lean=S.dt>0?min(1,min((.4-S.dt)/.09,S.dt/.09)):0,side=S.dodge==='r'?1:S.dodge==='l'?-1:0;
- const hitK=max(0,k),dirK=mv&&(mv[0]==='l'||mv==='jab')?-1:1,j=()=>(Math.random()-.5)*S.shake;
- cam.position.copy(S.p).addScaledVector(right,side*.42*lean+j()).addScaledVector(f,k*.2);
- cam.position.y=S.ko===2?.35:1.65+Math.sin(S.time*10)*.015*S.vel.length()-(S.dodge==='d'?.55*lean:.08*Math.abs(side)*lean)+j();
- cam.rotation.set((S.ko===2?.5:-.2)+S.po,Math.atan2(-f.x,-f.z)+S.yo,-side*.2*lean-dirK*k*.1-sd*.02+(S.ko===2?.6:0));
- S.pdown=max(0,S.pdown-dt);S.pbal=max(0,S.pbal-40*dt);S.hv+=(-90*S.hx-10*S.hv)*dt;S.hx+=S.hv*dt;
- const fd=S.ko?0:min(1,S.pdown/.6);cam.position.y-=1.1*fd;cam.rotation.z+=S.hx*.25;cam.rotation.x+=Math.abs(S.hx)*.12+fd*.35;
- cam.fov=75+S.shake*90;cam.updateProjectionMatrix();cam.updateMatrixWorld(true);
- if(S.mv&&S.mt2>0&&!S.hit){const g=(isKick(S.mv)?legs:mine)[isL(S.mv)?0:1].g,b=bits[bi++%60];b.m.position.copy(cam.localToWorld(g.position.clone()));b.v.set(0,0,0);b.t=.12}
- [[fore,mine],[shin,legs]].forEach(([set,ends])=>set.forEach((st,i)=>{const p=ends[i].g.position;st.m.position.copy(st.r).add(p).multiplyScalar(.5);st.m.scale.z=st.r.distanceTo(p);st.m.lookAt(cam.localToWorld(p.clone()))}));
- // opponent: scripted attacks with springs on head and body
- S.sp.forEach(v=>{v[1]+=(-60*v[0]-6*v[1])*dt;v[0]+=v[1]*dt});
- const[hp,hy,hr,tp,tr,dip]=S.sp.map(v=>v[0]);
- if(S.ko===1){S.vy-=8*dt;S.y+=S.vy*dt;if(S.y<0){S.y=0;S.vy*=-.4}S.fall=min(1.5,S.fall+3*dt)}else S.fall=0;
- foe.position.copy(S.b);foe.position.y=S.ko===1?S.y+S.fall*.1:(S.state==='idle'?Math.abs(Math.sin(S.time*6))*.04:0)-Math.abs(dip)*.25;
- foe.rotation.y=Math.atan2(-f.x,-f.z);foe.rotation.x=-S.fall+(S.ko?0:Math.max(-.25,Math.min(.2,hp*.18+tp*.08)));
- const a=ATK[S.atk],u=1-max(0,S.t)/S.dur,e=u*u*(3-2*u),d=S.p.distanceTo(S.b);
- let tw=0,rl=0;
- limbs.forEach((l,i)=>{
-  const p=l.b.position,on=!S.ko&&i===a.limb,hit=V(a.tx,a.ty,min(d-(i<2?.1:.2),1.35));
-  p.copy(l.guard);if(i<2)p.y+=Math.sin(S.time*5+i)*.03;
-  l.b.material.emissive.setHex(0);
-  if(on&&S.state==='wind'){p.lerp(a.w,min(1,u*2));tw=a.twist*e;rl=a.roll*e;l.b.material.emissive.setRGB(u*.9,u*.5,0)}
-  if(on&&S.state==='strike'){p.copy(a.w).lerp(hit,u*u);p.x+=Math.sin(u*Math.PI)*a.arc;tw=a.twist*(1-2*u);rl=a.roll}
-  if(on&&!S.cut&&(S.state==='back'||S.state==='open'))p.copy(hit).lerp(l.guard,min(1,u*(S.state==='back'?1:4)));
-  
-  if(i<2){p.x+=(hr*.35+hy*.2)*(i?1:.7);p.z+=hp*.3-Math.abs(tp)*.15;p.y+=Math.abs(hp)*.12}
-  if(S.ko===1)p.set((i%2?-1:1)*.6,(i<2?.4:.3)+Math.sin(S.time*11+i*2)*.3,Math.cos(S.time*9+i)*.3);
- });
- torso.rotation.set(tp*.6,tw+hy*.2,rl+tr*.6);
- head.rotation.set(hp,hy,hr);head.position.set((hy-hr)*.12,.82-Math.abs(hp)*.04,hp*.32);
- foe.updateMatrixWorld(true);
- limbs.forEach(l=>{const p=l.b.position;l.s.position.copy(l.root).add(p).multiplyScalar(.5);l.s.scale.z=l.root.distanceTo(p);l.s.lookAt(l.par.localToWorld(p.clone()))});
- phys(dt);
- tag.visible=prompts&&!S.ko&&(S.state==='wind'||S.state==='strike');
- if(tag.visible){tag.material.map=tags[a.num];limbs[a.limb].b.getWorldPosition(tag.position);tag.position.y+=.24}
- bits.forEach(b=>{b.t-=dt;b.m.visible=b.t>0;b.v.y-=9*dt;b.m.position.addScaledVector(b.v,dt)});
- seat.forEach((c,i)=>{o.position.set(c[0],c[1]+max(0,Math.sin(S.time*(4+S.surge/12)+c[3]))*(.03+S.surge/220),c[2]);o.updateMatrix();fans.setMatrixAt(i,o.matrix)});
- fans.instanceMatrix.needsUpdate=true;
- $('me').style.width=max(0,S.hp)+'%';$('him').style.width=max(0,S.boss/S.max*100)+'%';$('surge').style.width=S.surge+'%';$('gm').style.width=S.g+'%';$('stm').style.width=S.post+'%';$('beat').style.opacity=S.ok&&S.time-S.hitAt<.22?1:0;
- $('mult').textContent='Crowd surge: '+(1+S.surge/50).toFixed(1)+'× power, speed '+speed.toFixed(1)+'×, his reactions +'+S.daze.toFixed(2)+'s'+(S.chain?', chain '+S.chain:'');
- $('msg').textContent=S.mt>0?S.msg:'';$('flash').style.background=S.fc;$('flash').style.opacity=S.fl;
-}
-let last=performance.now();
-(function loop(now){
- const dt=min(.05,max(0,(now-last)/1000));last=now;
- update(playing?dt*speed:0);R.render(scene,cam);requestAnimationFrame(loop);
-})(last);
-</script>
-</body>
+        <p>
+          <label for="fight-speed">Fight speed</label>
+          <input id="fight-speed" type="range" min="0.5" max="1.5" step="0.1" value="1" />
+          <br />
+          <output id="spv" for="fight-speed">1.0×, crowd gain 1.00×</output>
+        </p>
+        <p>
+          <label for="strike-force">Your strike force</label>
+          <input id="strike-force" type="range" min="0.5" max="3" step="0.1" value="1" />
+          <output id="frc" for="strike-force">1.0×</output>
+        </p>
+
+        <div class="level-buttons">
+          <button type="button" data-l="1">Level 1: boxer</button>
+          <button type="button" data-l="2">Level 2: kickboxer</button>
+        </div>
+        <p>
+          <label><input id="mouse-look" type="checkbox" checked /> Mouse look</label>
+        </p>
+        <details>
+          <summary>Keybinds (click one, then press the new key or button)</summary>
+          <div id="binds"></div>
+        </details>
+      </div>
+    </main>
+
+    <noscript>This game requires JavaScript.</noscript>
+  </body>
 </html>
