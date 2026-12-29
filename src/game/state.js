@@ -3,6 +3,7 @@ import { Vector3 } from "three";
 export function createFightState(level) {
   const opponentHealth = level === 2 ? 380 : 260;
   return {
+    career: null,
     // Position and movement
     playerPosition: new Vector3(0, 0, 1),
     opponentPosition: new Vector3(0, 0, -0.6),
@@ -50,7 +51,7 @@ export function createFightState(level) {
     moveDuration: 1,
     moveEndsAt: -9,
     lastLandedMove: "",
-    queuedStrike: "",
+    queuedStrike: null,
     strikeCooldown: 0,
     strikeResolved: true,
     lastContactAt: -9,

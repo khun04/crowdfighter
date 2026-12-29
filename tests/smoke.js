@@ -68,7 +68,10 @@ async function run() {
     { once: true },
   );
   frame.src = "../";
-  await waitFor("the game to load", () => loaded && frame.contentDocument.querySelector("#menu"));
+  await waitFor(
+    "the gym to open",
+    () => loaded && frame.contentDocument.body.dataset.mode === "gym",
+  );
   const game = frame.contentWindow;
   const doc = frame.contentDocument;
   game.addEventListener("error", (event) => {
@@ -88,13 +91,15 @@ async function run() {
   const menu = doc.querySelector("#menu");
   const menuVisible = () => menu.getClientRects().length > 0;
   const health = (id) => parseFloat(doc.getElementById(id).style.width);
+  press("KeyM");
+  await waitFor("the level menu to open", menuVisible);
   for (const level of [1, 2]) {
     const button = menu.querySelector(`button[data-l="${level}"]`);
     if (!button) throw new Error(`Missing level ${level} in the menu`);
     const name = button.textContent.trim();
     const before = transformUploads();
     button.click();
-    await waitFor(`${name} to start`, () => !menuVisible());
+    await waitFor(`${name} to start`, () => doc.body.dataset.mode === "classic" && !menuVisible());
     press("KeyH");
     await waitFor("the prompt toggle", () =>
       /prompts (on|off)/i.test(doc.querySelector("#msg").textContent),

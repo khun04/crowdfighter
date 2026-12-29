@@ -155,7 +155,9 @@ export function createInput({ onAction, onLook, isPlaying }) {
     );
   }
   window.addEventListener("mousemove", (event) => {
-    if (isPlaying() && mouseLook.checked) onLook(event.movementX, event.movementY);
+    if (isPlaying() && (mouseLook.checked || event.buttons & 2)) {
+      onLook(event.movementX, event.movementY, event);
+    }
   });
   window.addEventListener("blur", clear);
   document.addEventListener("visibilitychange", () => {
@@ -163,6 +165,17 @@ export function createInput({ onAction, onLook, isPlaying }) {
   });
 
   return {
+    label(action) {
+      const code = bindings[action];
+      const mouse = {
+        Mouse0: "Left click",
+        Mouse1: "Middle click",
+        Mouse2: "Right click",
+        Mouse3: "Mouse 4",
+        Mouse4: "Mouse 5",
+      };
+      return mouse[code] ?? code?.replace(/^Key/, "").replace(/^(Shift|Alt)Left$/, "$1") ?? action;
+    },
     held(action) {
       const code = bindings[action];
       return pressed.has(code) || (code === "ShiftLeft" && pressed.has("ShiftRight"));

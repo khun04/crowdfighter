@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta
       name="description"
-      content="A first-person fighting game with boxer and kickboxer levels. Slip, duck, guard and counter to build up the crowd."
+      content="Fight for a purse in the Corner Club. Read your rival, land a power combo, and spend your winnings back at the gym."
     />
     <title>Crowd fighter</title>
     <link rel="stylesheet" href="./styles/game.css" />
+    <link rel="stylesheet" href="./styles/corner.css" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
@@ -23,7 +24,7 @@
     </script>
     <script type="module" src="./src/main.js"></script>
   </head>
-  <body>
+  <body data-mode="loading">
     <div id="flash" aria-hidden="true"></div>
     <div class="hud" id="beat" aria-hidden="true"></div>
 
@@ -88,9 +89,38 @@
       </div>
     </div>
 
-    <main id="menu" aria-labelledby="game-title">
+    <section id="gym-caption" aria-label="Corner Club gym">
+      <div id="club-wallet"><span id="gym-family"></span><b id="gym-wallet"></b></div>
+      <div id="gym-foot">
+        <p id="gym-notice" role="status"></p>
+        <button id="use-station" type="button">
+          <kbd id="use-key">Enter</kbd> <span id="gym-action">Enter the ring</span>
+        </button>
+        <p id="gym-detail"></p>
+        <small id="gym-controls"
+          >WASD to walk · Right-drag to look · Click a sign · M for controls</small
+        >
+      </div>
+    </section>
+    <section id="bout-caption" aria-label="Bout">
+      <div id="corner-names"><span>Your corner</span><span id="rival-name"></span></div>
+      <div id="ringside-cue">
+        <span id="power-name"></span>
+        <span id="power-line"
+          ><span id="link-0"></span> › <span id="link-1"></span> › <span id="link-2"></span
+        ></span>
+        <small id="next-strike"></small>
+      </div>
+      <div id="bout-tally"><span id="live-applause"></span><small>M · Gym</small></div>
+    </section>
+    <main id="menu" aria-labelledby="game-title" hidden>
       <div class="menu-card">
         <h1 id="game-title">Crowd fighter</h1>
+        <button id="return-gym" type="button">Enter the gym</button>
+        <p>
+          In the gym, walk to a station and press Enter, or click its sign. Shortcuts: 1 Rook, 2
+          Kiln, 3 practice, 4 wraps, 5 power rack. M leaves a career bout and returns to the gym.
+        </p>
         <p>
           Hold guard alone for your head (dodges are prompts 1 to 3), or add a punch or kick button
           to guard that side (4 to 7). Punches are fast. Hit the next strike as the gold ring

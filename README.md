@@ -1,6 +1,6 @@
 # Crowd Fighter
 
-A first-person browser fighting game with two opponents. Fight a boxer in level 1 or a kickboxer in level 2. Well-timed guards and varied strikes break the opponent's posture and build crowd power.
+A first-person browser fighting game. The Corner Club playtest opens in a walkable gym with two rivals, a training bag and a wraps bench. The classic boxer and kickboxer levels are accessible through the gym's options menu.
 
 ## Run locally
 
@@ -11,6 +11,15 @@ python -m http.server 8765 --bind 127.0.0.1
 ```
 
 On Windows, you can also use `py -3 -m http.server 8765 --bind 127.0.0.1`. Open [the game](http://127.0.0.1:8765/) in a desktop browser with WebGL enabled. The game uses native JavaScript modules and loads Three.js r128 from the CDN pinned in `index.html`. An internet connection is required on first load. Press Ctrl+C in the server terminal to stop it.
+
+## Try the Corner Club
+
+1. Walk with **WASD** and hold the right mouse button to look around. Approach a station and press **Enter**, or click its sign. You can also use **1** for Rook, **2** for Kiln, **3** for the bag, **4** for the wraps bench and **5** for the glove rack.
+2. Start at the **bag**. With Impact equipped, land a **jab → cross → lead hook** (left click, right click, Shift + left click). The gold marks on your glove tell you when the hook is armed. Step back into range after the shove. **M** returns you to the gym.
+3. Enter **Rook's** door. Rook uses the same Impact recipe. Watch his lead glove after two clean hits and try to slip, guard or interrupt the hook. Your first win pays **6 credits** and unlocks **Kiln**. The gym chalkboard posts your result.
+4. Spend **5 credits** at the wraps bench for **Long Push**. Try the same three inputs at the bag again to feel the 30% stronger shove. At the glove rack you can switch to **Flame** for free. Its **cross → jab → rear hook** (right click, left click, Shift + right click) applies Scorch at close range. Kiln fights with Flame.
+
+Each link allows 2.4 seconds for the next clean contact. A miss or block resets the sequence. In a ranked fight, varied defenses, interruptions and releases earn applause. Every four applause reaches a new payout tier, up to six tiers per rival. You earn the difference over your previous best for that rival, even on a loss. Practice and abandoned bouts pay nothing. Your purse, best tiers, equipped power, wraps and unlocks are saved in this browser on this address.
 
 ## Default controls
 
@@ -24,23 +33,25 @@ On Windows, you can also use `py -3 -m http.server 8765 --bind 127.0.0.1`. Open 
 | Guard a side                              | Hold C and the corresponding punch or kick control |
 | Slip left / right                         | Q / E                                              |
 | Duck / dash                               | Space / F                                          |
-| Toggle prompts / restart / return to menu | H / R / M                                          |
+| Toggle prompts / restart / leave fight    | H / R / M                                          |
 
-Open **Keybinds** in the menu to change a control. Select an action and press its new key or mouse button. Bindings are saved in the current browser. **Mouse look**, **Fight speed**, and **Your strike force** are adjustable in the menu.
+Press **M** in the gym for options and the classic fights. Open **Keybinds** to change a control. Select an action and press its new key or mouse button. Bindings are saved in the current browser. **Mouse look**, **Fight speed**, and **Your strike force** are adjustable in the menu.
 
 ## Code layout
 
 | Location                                    | Responsibility                                                             |
 | ------------------------------------------- | -------------------------------------------------------------------------- |
-| `index.html`, `styles/game.css`             | Menu, status display, layout, and Three.js import map                      |
-| `src/main.js`                               | Level selection, frame scheduling, and subsystem wiring                    |
-| `src/game/`                                 | Round state, moves and combos, opponent guard prediction, and combat rules |
-| `src/render/`                               | Arena and fighter meshes, pose animation, particles, and ragdoll physics   |
+| `index.html`, `styles/`                     | Menu, status display, layout, and Three.js import map                      |
+| `src/main.js`, `src/corner-ui.js`           | Gym stations, fight transitions, frame scheduling and career captions      |
+| `src/game/`                                 | Combat, rivals, power recipes, crowd scoring and saved progression         |
+| `src/render/`                               | Walkable gym, arena, fighters, physics and power effects                   |
 | `src/input.js`, `src/ui.js`, `src/audio.js` | Keybindings, menu and HUD updates, and synthesized sound effects           |
-| `tests/`                                    | Browser regression checks                                                  |
+| `tests/`                                    | Power and career rules plus browser regression checks                      |
 
 The frame loop advances combat, updates fighter poses, solves the ragdoll against those poses, and draws the scene. The next combat step uses the solved joint positions to place hit effects. Selecting a level starts a fresh opponent. Restarting a round keeps that opponent's learned guard preferences.
 
 ## Verify a change
+
+Run `node --test` from the repository root to check the power and career rules. Node 20 or later works without installing packages.
 
 With the server running, open [the browser smoke test](http://127.0.0.1:8765/tests/smoke.html) and keep the tab in the foreground until it reports **Passed**. It exercises both levels through their visible controls, checks that combat changes health, then restarts each fight and returns to the menu.

@@ -1,6 +1,7 @@
-import { Matrix4, Vector3 } from "three";
+import { Group, Matrix4, Vector3 } from "three";
 import { ATTACKS } from "../game/moves.js";
 import { mesh, box, ball } from "./arena.js";
+import { createTrainingBag } from "./training-bag.js";
 
 // Ordered from head to feet. Combat applies impulses to the same joint indices.
 const MASSES = [5, 9, 9, 9, 9, 2.5, 2.5, 2, 2, 7, 7, 4, 4];
@@ -47,16 +48,19 @@ function confineJoint({ position, velocity }, radius) {
 }
 
 export function createRagdoll({ scene, torso, head, uniformColor, limbs }) {
+  const fighter = new Group();
+  scene.add(fighter);
+  let practiceBag;
   const spheres = RADII.map((radius, index) =>
-    mesh(ball(radius), index === 3 || index === 4 ? 0x333348 : 0xc98f6b, scene),
+    mesh(ball(radius), index === 3 || index === 4 ? 0x333348 : 0xc98f6b, fighter),
   );
   for (const x of [-0.06, 0.06]) mesh(ball(0.028), 0x111111, spheres[0], x, 0.02, 0.16);
   const rods = BONES.map((_, index) => {
     if (index < 8) return null;
     const width = index < 12 ? 0.09 : 0.14;
-    return mesh(box(width, width, 1), 0xc98f6b, scene);
+    return mesh(box(width, width, 1), 0xc98f6b, fighter);
   });
-  const chest = mesh(box(0.46, 0.62, 0.27), 0xc98f6b, scene);
+  const chest = mesh(box(0.46, 0.62, 0.27), 0xc98f6b, fighter);
   const trunks = mesh(box(0.48, 0.2, 0.29), 0xe5484d, chest, 0, -0.24, 0);
   const targets = MASSES.map(() => new Vector3());
   const targetVelocities = MASSES.map(() => new Vector3());
@@ -194,6 +198,11 @@ export function createRagdoll({ scene, torso, head, uniformColor, limbs }) {
         rightHip = state.ragdollJoints[4].position;
       state.opponentPosition.addVectors(leftHip, rightHip).multiplyScalar(0.5).setY(0);
     }
-    poseMeshes(state.ragdollJoints);
+    const practice = state.career?.rival === "bag";
+    if (practice && !practiceBag) practiceBag = createTrainingBag(scene);
+    fighter.visible = !practice;
+    if (practiceBag) practiceBag.rig.visible = practice;
+    if (practice) practiceBag.update(state);
+    else poseMeshes(state.ragdollJoints);
   };
 }

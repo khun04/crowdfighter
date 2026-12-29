@@ -10,6 +10,15 @@ import {
 } from "./moves.js";
 import { createGuardPredictor } from "./opponent.js";
 import { createFightState } from "./state.js";
+import {
+  RECIPES,
+  RIVALS,
+  applaud,
+  clearPattern,
+  createPowerBout,
+  recordContact,
+  tickPowers,
+} from "./powers.js";
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const dodgeFor = { sl: "l", sr: "r", duck: "d" };
@@ -22,12 +31,14 @@ const guards = [
   ["kr2", "LR"],
 ];
 const attacks = new Set(guards.map(([action]) => action));
+const enemyMoves = ["jab", "cross", "lhook", "rhook", "rbody", "lbody", "rlow", "llow"];
 const rightOf = (direction) => new Vector3(-direction.z, 0, direction.x);
 const axis = (held, positive, negative) => Number(!!held(positive)) - Number(!!held(negative));
 
 export function createGame({ hiss, thud, burst }) {
   let state = createFightState(1);
   let predictor = createGuardPredictor(1);
+  let careerOptions = null;
   const game = {
     get state() {
       return state;
@@ -37,6 +48,7 @@ export function createGame({ hiss, thud, burst }) {
     force: 1,
     prompts: true,
     reset,
+    startCareer,
     guardZone,
     press,
     step,
@@ -50,9 +62,24 @@ export function createGame({ hiss, thud, burst }) {
     if (level !== undefined) {
       if (!Object.hasOwn(COMBOS, level)) throw new RangeError("Unknown fight level");
       game.level = Number(level);
+      careerOptions = null;
       predictor = createGuardPredictor(game.level);
     }
     state = createFightState(game.level);
+    if (careerOptions) {
+      predictor = createGuardPredictor(game.level);
+      state.career = createPowerBout(careerOptions);
+      state.opponentHealth = state.opponentMaxHealth = RIVALS[careerOptions.rival].health;
+    }
+  }
+
+  function startCareer(options) {
+    if (!Object.hasOwn(RIVALS, options.rival) || !Object.hasOwn(RECIPES, options.family)) {
+      throw new RangeError("Unknown career rival or power");
+    }
+    game.level = 2;
+    careerOptions = { ...options };
+    reset();
   }
 
   function say(message) {
@@ -75,6 +102,41 @@ export function createGame({ hiss, thud, burst }) {
     state.phaseRemaining = state.phaseDuration = duration;
   }
 
+  function resolvePower(actor, move, clean, direction) {
+    const bout = state.career;
+    if (!bout) return null;
+    const equipped = actor === "player" ? bout.family : bout.opponentFamily;
+    if (
+      clean &&
+      equipped === "flame" &&
+      bout[actor + "Armed"] &&
+      move === "rhook" &&
+      state.playerPosition.distanceTo(state.opponentPosition) > 1.55
+    ) {
+      clearPattern(bout, actor);
+      say("Flare out of range");
+      return null;
+    }
+    const family = recordContact(bout, actor, move, clean, state.time);
+    if (!family) return null;
+    const target = actor === "player" ? "opponent" : "player";
+    if (family === "impact") {
+      const amount = actor === "player" && bout.longPush ? 1.3 : 1;
+      const position = state[target + "Position"];
+      const edge = target === "player" ? 3 : 3.2;
+      position.addScaledVector(direction, amount);
+      position.x = clamp(position.x, -edge, edge);
+      position.z = clamp(position.z, -edge, edge);
+      thud(56, 0.35, 0.85);
+    } else {
+      // A fresh flare refreshes one burn; individual burn ticks cannot link a combo.
+      bout[target + "Scorch"] = 2;
+      hiss(1550, 0.45, 0.22);
+    }
+    say((actor === "player" ? "" : "Rival · ") + (family === "impact" ? "IMPACT" : "SCORCH"));
+    return family;
+  }
+
   function guardZone(held) {
     if (
       !held("guard") ||
@@ -87,18 +149,17 @@ export function createGame({ hiss, thud, burst }) {
     return "H";
   }
 
-  function strike(action, held) {
+  function strike(action, held, heavy = held("heavy")) {
     if (state.knockout || state.playerDownRemaining > 0 || held("guard")) return;
     if (state.strikeCooldown > 0 && !(state.strikeResolved && state.canChain)) {
       if (!state.strikeResolved) state.chainLength = 0;
-      if (state.strikeCooldown < 0.3) state.queuedStrike = action;
+      if (state.strikeCooldown < 0.3) state.queuedStrike = { action, heavy };
       return;
     }
     const left = action[1] === "l";
     const kick = action[0] === "k";
     if (kick && game.level === 1) return say("Kicks unlock in level 2");
     const side = left ? "l" : "r";
-    const heavy = held("heavy");
     const move = kick
       ? side + (heavy ? "body" : "low")
       : heavy
@@ -113,7 +174,7 @@ export function createGame({ hiss, thud, burst }) {
       (state.counterWindow > 0 ? 1.5 : 1) * (1 + 0.08 * Math.min(6, state.chainLength));
     state.counterWindow = 0;
     state.canChain = false;
-    state.queuedStrike = "";
+    state.queuedStrike = null;
     const flow =
       state.activeMove && state.time - state.moveEndsAt < 0.45
         ? comboDurationFactor(state.activeMove, move)
@@ -135,6 +196,7 @@ export function createGame({ hiss, thud, burst }) {
       state.reactionDelay +
       (state.phase === "open" ? 0.12 : 0) +
       (state.opponentGuard !== "rest" && state.opponentGuard !== state.observedZone ? 0.08 : 0);
+    if (state.career) state.guardReactionRemaining += 0.25;
   }
 
   function press(action, held) {
@@ -175,20 +237,30 @@ export function createGame({ hiss, thud, burst }) {
     const distance = forward.length();
     forward.normalize();
     if (!state.ragdollJoints) return;
-    if (state.opponentDownRemaining > 0) return say("He is down");
-    if (distance > 1.85 || Math.abs(state.lookYaw) > 0.6) return say("Missed");
+    if (state.opponentDownRemaining > 0 || distance > 1.85 || Math.abs(state.lookYaw) > 0.6) {
+      if (state.career) clearPattern(state.career, "player");
+      return say(state.opponentDownRemaining > 0 ? "He is down" : "Missed");
+    }
 
     const fresh = state.lastLandedMove !== move;
+    const bout = state.career;
+    const enemyFinisher =
+      bout?.opponentArmed &&
+      enemyMoves[state.attackIndex] === RECIPES[bout.opponentFamily][2] &&
+      (state.phase === "wind" || state.phase === "strike");
     const interrupt =
       state.phase === "wind" && fresh && state.phaseRemaining < state.phaseDuration * 0.55;
     if (interrupt) {
+      if (bout) clearPattern(bout, "opponent");
       enter("open", 0.85);
       state.attackInterrupted = true;
       state.slowMotionRemaining = 0.3;
     }
     const broken = state.postureBreakRemaining > 0;
     const finisher = broken && baseImpulse > 30;
-    const open = interrupt || broken || state.opponentGuard !== zone;
+    const exposed =
+      bout && (bout.rival === "bag" || state.phase === "wind" || state.phase === "open");
+    const open = interrupt || broken || exposed || state.opponentGuard !== zone;
     const momentum = 1 + 0.25 * clamp(state.playerVelocity.dot(forward), -1, 2);
     const impulse =
       (finisher ? 2.2 : 1) *
@@ -225,6 +297,12 @@ export function createGame({ hiss, thud, burst }) {
     if (state.recentMoves.length > 2) state.recentMoves.pop();
     state.predictedZone = predictor.predict(state.recentMoves);
     state.predictedGuardDelay = 0.22 + state.reactionDelay * 0.5;
+    if (bout && open) {
+      // A landed blow beats the reactive guard. Give the follow-up a beat before the rival adapts.
+      state.observedZone = "";
+      state.opponentGuard = "rest";
+      state.predictedGuardDelay += 0.65;
+    }
     state.reactionDelay = Math.min(0.6, state.reactionDelay + daze);
     if (zone === "l" && state.phase === "idle") state.phaseRemaining += 0.3;
     state.lastLandedMove = move;
@@ -247,7 +325,21 @@ export function createGame({ hiss, thud, burst }) {
         say("He counters!");
       }
     }
-    if (finisher) {
+    const power = resolvePower("player", move, open, forward);
+    if (bout) {
+      const pushedOut =
+        power === "impact" && state.playerPosition.distanceTo(state.opponentPosition) > 1.8;
+      if (pushedOut && enemyFinisher && !interrupt) {
+        clearPattern(bout, "opponent");
+        enter("open", 1.15);
+        state.attackInterrupted = true;
+      }
+      if (enemyFinisher && pushedOut) applaud(bout, "reversal", 4);
+      else if (enemyFinisher && interrupt) applaud(bout, "break:" + move, 3);
+      else if (power) applaud(bout, power, 2);
+      else if (interrupt) applaud(bout, "interrupt:" + move, 1);
+    }
+    if (finisher && bout?.rival !== "bag") {
       state.opponentPosture = state.postureBreakRemaining = state.opponentInstability = 0;
       state.opponentDownRemaining = 3;
       state.opponentHealth -= 20;
@@ -260,7 +352,7 @@ export function createGame({ hiss, thud, burst }) {
       say("Finisher!");
       heat(30);
     }
-    if (state.opponentInstability > 120) {
+    if (state.opponentInstability > 120 && bout?.rival !== "bag") {
       state.opponentInstability = 0;
       state.opponentDownRemaining = 2.8;
       state.observedZone = "";
@@ -268,6 +360,9 @@ export function createGame({ hiss, thud, burst }) {
       enter("idle", 3.4);
       heat(15);
       say("He’s down!");
+    }
+    if (bout && (state.opponentDownRemaining > 0 || state.postureBreakRemaining > 0)) {
+      clearPattern(bout, "opponent");
     }
   }
 
@@ -291,8 +386,8 @@ export function createGame({ hiss, thud, burst }) {
     if (state.time - state.moveEndsAt > 1.8) state.opponentGuard = "rest";
     if (state.queuedStrike && state.strikeCooldown <= 0) {
       const queued = state.queuedStrike;
-      state.queuedStrike = "";
-      strike(queued, held);
+      state.queuedStrike = null;
+      strike(queued.action, held, queued.heavy);
     }
   }
 
@@ -306,6 +401,7 @@ export function createGame({ hiss, thud, burst }) {
     if (state.dodgeRemaining > 0 && state.dodgeDirection === attack.def) {
       heat(12);
       const perfect = state.dodgeRemaining > 0.22;
+      if (state.career) applaud(state.career, "evade:" + attack.def, perfect ? 2 : 1);
       state.counterWindow = 1.2;
       state.canChain = state.strikeResolved = true;
       state.lastContactAt = state.time;
@@ -319,6 +415,7 @@ export function createGame({ hiss, thud, burst }) {
     }
     if (guard === attack.def || (guard === "H" && ["r", "l", "d"].includes(attack.def))) {
       const parry = state.time - state.guardPressedAt < 0.2;
+      if (parry && state.career) applaud(state.career, "parry:" + attack.def, 2);
       if (!parry) state.guardStamina -= impulse * 0.7;
       state.counterWindow = 1.2;
       state.opponentPosture = Math.min(100, state.opponentPosture + (parry ? 25 : 6));
@@ -354,15 +451,23 @@ export function createGame({ hiss, thud, burst }) {
     say(state.playerDownRemaining > 0 ? "You’re down!" : "Hit, " + Math.round(impulse) + " N·s");
     thud(90, 0.3, 0.7);
     state.hitStopRemaining = 0.09;
+    if (
+      state.career &&
+      ((!state.strikeResolved && state.moveRemaining > 0) || state.playerDownRemaining > 0)
+    ) {
+      clearPattern(state.career, "player");
+    }
     state.strikeResolved = true;
     state.moveRemaining = 0;
     state.strikeCooldown = 0.35;
+    return true;
   }
 
   function advanceOpponent(dt, held) {
+    if (state.career?.rival === "bag") return;
     state.phaseRemaining -= dt;
     if (state.phaseRemaining > 0) return;
-    const sequence = COMBOS[game.level];
+    const sequence = state.career ? RIVALS[state.career.rival].combos : COMBOS[game.level];
     const combo = sequence[state.comboIndex];
     switch (state.phase) {
       case "idle":
@@ -379,18 +484,28 @@ export function createGame({ hiss, thud, burst }) {
         enter("strike", state.attackIndex > 3 ? 0.22 : 0.18);
         hiss(700, 0.18, 0.15);
         break;
-      case "strike":
-        impact(held);
+      case "strike": {
+        const clean = impact(held) === true;
+        if (state.career) {
+          resolvePower(
+            "opponent",
+            enemyMoves[state.attackIndex],
+            clean,
+            state.playerPosition.clone().sub(state.opponentPosition).normalize(),
+          );
+        }
         state.comboStep++;
         if (state.comboStep < combo.length) enter("back", 0.14);
         else enter("open", 1.2);
         break;
+      }
       case "back":
         state.attackIndex = combo[state.comboStep];
         enter("wind", state.attackIndex > 3 ? 0.5 : 0.42);
         break;
       default:
-        state.comboIndex = state.comboIndex + 1 < sequence.length ? state.comboIndex + 1 : 4;
+        state.comboIndex =
+          state.comboIndex + 1 < sequence.length ? state.comboIndex + 1 : state.career ? 0 : 4;
         enter("idle", 0.8);
     }
   }
@@ -409,12 +524,13 @@ export function createGame({ hiss, thud, burst }) {
     const distance = state.playerPosition.distanceTo(state.opponentPosition);
     if ((state.phase === "idle" || state.phase === "wind") && distance > 1.35)
       state.opponentPosition.addScaledVector(forward, -1.3 * dt);
-    if (state.phase === "idle")
+    if (state.phase === "idle" && state.career?.rival !== "bag")
       state.opponentPosition.addScaledVector(right, Math.sin(state.time * 0.9) * 0.5 * dt);
     if (distance < 0.95) state.playerPosition.addScaledVector(forward, distance - 0.95);
     if (!guard) state.guardStamina = Math.min(100, state.guardStamina + 20 * dt);
 
     heat(-2 * dt);
+    if (state.career) tickPowers(state.career, state, dt);
     advanceOpponent(dt, held);
     defend(dt, held);
     state.counterWindow -= dt;
@@ -432,7 +548,12 @@ export function createGame({ hiss, thud, burst }) {
         land();
       }
     }
+    if (state.career?.rival === "bag") {
+      if (state.opponentHealth <= 0) state.opponentHealth = state.opponentMaxHealth;
+      state.opponentPosture = 0;
+    }
     if (state.opponentPosture >= 100 && state.postureBreakRemaining <= 0) {
+      if (state.career) clearPattern(state.career, "opponent");
       state.postureBreakRemaining = 2.4;
       state.observedZone = "";
       state.attackInterrupted = true;
@@ -449,10 +570,10 @@ export function createGame({ hiss, thud, burst }) {
       }
       thud(70, 0.8, 1);
       hiss(900, 1.5, 0.5);
-      say("Knockout! R rematch, M menu");
+      say(state.career ? "Knockout!" : "Knockout! R rematch, M menu");
     } else if (state.playerHealth <= 0) {
       state.knockout = 2;
-      say("You are down. R to retry");
+      say(state.career ? "Down for the count." : "You are down. R to retry");
     }
   }
 
