@@ -59,9 +59,33 @@ export function createAudio() {
     source.stop(context.currentTime + duration);
   }
 
+  function powerRelease(family) {
+    if (!context) return;
+    const impact = family === "impact";
+    const now = context.currentTime;
+    const duration = impact ? 0.42 : 0.65;
+    if (impact) thud(122, 0.32, 0.48);
+
+    const source = context.createBufferSource();
+    source.buffer = noise;
+    const filter = context.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = impact ? 1.4 : 0.8;
+    filter.frequency.setValueAtTime(impact ? 1050 : 520, now);
+    filter.frequency.exponentialRampToValueAtTime(impact ? 280 : 3200, now + 0.085);
+    filter.frequency.exponentialRampToValueAtTime(impact ? 90 : 850, now + duration);
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(impact ? 0.48 : 0.36, now + (impact ? 0.008 : 0.065));
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    source.connect(filter).connect(gain).connect(context.destination);
+    source.start(now);
+    source.stop(now + duration);
+  }
+
   function setCrowdVolume(volume) {
     if (crowdGain) crowdGain.gain.value = volume;
   }
 
-  return { start, hiss, thud, setCrowdVolume };
+  return { start, hiss, thud, powerRelease, setCrowdVolume };
 }

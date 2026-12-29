@@ -49,7 +49,7 @@ export function createPowerEffects(arena) {
     [-0.035, -0.035],
   ]);
   const cuff = new THREE.RingGeometry(0.118, 0.13, 24, 1, 0.28, Math.PI * 1.82);
-  const wave = new THREE.RingGeometry(0.88, 1, 36);
+  const wave = new THREE.RingGeometry(0.94, 1, 48);
   const cinder = new THREE.OctahedronGeometry(1);
   const gold = unlit(GOLD);
   const orange = unlit(FLARE);
@@ -78,9 +78,13 @@ export function createPowerEffects(arena) {
     group.scale.setScalar(player ? 0.76 : 1.1);
 
     return function pose(state, family, links, armed) {
-      group.visible = !state.knockout && links > 0 && (family === "impact" || family === "flame");
-      if (!group.visible) return;
       const isFlame = family === "flame";
+      const committedHook =
+        armed &&
+        state.attackIndex === (isFlame ? 3 : 2) &&
+        (state.phase === "wind" || state.phase === "strike");
+      group.visible = !state.knockout && (player ? links > 0 : committedHook);
+      if (!group.visible) return;
       const hand = isFlame ? 1 : 0;
       if (player) {
         arena.gloves[hand].g.getWorldPosition(group.position);
@@ -102,46 +106,126 @@ export function createPowerEffects(arena) {
   const playerTell = makeTell(true);
   const rivalTell = makeTell(false);
 
-  // One short, expanding contact ring. Keep it at the strike site as the fighters move apart.
-  const flashMaterial = unlit(GOLD, 0.9);
-  const flash = new THREE.Mesh(wave, flashMaterial);
+  // Snapshot the contact in world space. Positive local Z points from the hit toward the viewer.
+  const contact = new THREE.Group();
+  root.add(contact);
+  const waves = [new THREE.Mesh(wave, unlit(GOLD, 0.85)), new THREE.Mesh(wave, unlit(HOT, 0.65))];
+  contact.add(...waves);
   const floorWaveMaterial = unlit(GOLD, 0.65);
   const floorWave = new THREE.Mesh(wave, floorWaveMaterial);
   floorWave.rotation.x = -Math.PI / 2;
-  const sparks = new THREE.Group();
-  for (let i = 0; i < 10; i++) {
-    const spark = new THREE.Mesh(cinder, i % 3 === 0 ? bright : orange);
-    sparks.add(spark);
+  root.add(floorWave);
+
+  // A solid fork of fire with a hot inner core stays recognizable at glove distance.
+  const plume = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const outer = new THREE.Mesh(flame, orange);
+    const core = new THREE.Mesh(flame, bright);
+    core.position.set(0, 0.008, 0.006);
+    core.scale.set(0.42, 0.66, 1);
+    outer.add(core);
+    outer.rotation.z = (i - 1) * -0.58;
+    outer.scale.setScalar(i === 1 ? 1.25 : 0.87);
+    plume.add(outer);
   }
-  root.add(flash, floorWave, sparks);
+  contact.add(plume);
+  const fragments = new THREE.Group();
+  for (let i = 0; i < 12; i++) fragments.add(new THREE.Mesh(cinder, gold));
+  contact.add(fragments);
   let burstAge = 1;
   let flameBurst = false;
+  let incoming = false;
   let lastCareer = null;
   let lastSignal = 0;
 
-  // A few ascending embers keep the duration visible on the affected fighter.
+  // Flames start on the surface of the affected fighter and lift away as they gutter out.
   function makeScorch() {
     const group = new THREE.Group();
-    for (let i = 0; i < 5; i++) group.add(new THREE.Mesh(cinder, i === 0 ? bright : orange));
+    for (let i = 0; i < 5; i++) group.add(new THREE.Mesh(flame, i === 1 ? bright : orange));
     root.add(group);
     return group;
   }
-  const playerScorch = makeScorch();
+  const gloveScorch = arena.gloves.map(makeScorch);
   const rivalScorch = makeScorch();
 
   function animateScorch(group, size, time, remaining) {
     group.visible = remaining > 0;
     if (!group.visible) return;
+    group.quaternion.copy(arena.camera.quaternion);
+    const intensity = Math.min(1, remaining * 4);
     group.children.forEach((ember, i) => {
-      const progress = (time * 0.9 + i / group.children.length) % 1;
-      const angle = i * 2.4 + progress * 0.7;
+      const progress = (time * 1.35 + i / group.children.length) % 1;
+      const angle = i * 2.4 + progress * 0.32;
       ember.position.set(
-        Math.cos(angle) * size,
-        size * (progress * 2.1 - 0.6),
-        Math.sin(angle) * size,
+        Math.cos(angle) * size * 0.74,
+        size * (progress * 1.65 - 0.2),
+        size * (0.64 + Math.sin(angle) * 0.22),
       );
-      ember.scale.setScalar(size * 0.11 * Math.sin(progress * Math.PI));
-      ember.scale.y *= 2.5;
+      ember.scale.setScalar(size * 3.3 * intensity * Math.sin(progress * Math.PI));
+      ember.rotation.z = Math.sin(angle) * 0.28;
+    });
+  }
+
+  function release(state, actor, family) {
+    flameBurst = family === "flame";
+    incoming = actor === "opponent";
+    const hand = flameBurst ? 1 : 0;
+    if (state.ragdollJoints) {
+      // On an incoming hit the bent forearm remains visible even with the fist through the near plane.
+      const anchor = incoming ? 7 + hand : 0;
+      contact.position.copy(state.ragdollJoints[anchor].position);
+      if (incoming) contact.position.lerp(state.ragdollJoints[5 + hand].position, 0.55);
+    } else {
+      arena.limbs[hand].tip.getWorldPosition(contact.position);
+    }
+    if (incoming) {
+      arena.camera.worldToLocal(contact.position);
+      contact.position.z = Math.min(-0.72, contact.position.z);
+      arena.camera.localToWorld(contact.position);
+    }
+    contact.quaternion.copy(arena.camera.quaternion);
+    floorWave.position.copy(contact.position);
+    floorWave.position.y = 0.018;
+    fragments.children.forEach((fragment, i) => {
+      fragment.material = i % 3 === 0 ? bright : flameBurst ? orange : gold;
+    });
+    burstAge = 0;
+  }
+
+  function animateRelease(dt) {
+    burstAge += dt;
+    const progress = Math.min(1, burstAge / (flameBurst ? 0.62 : 0.55));
+    contact.visible = progress < 1;
+    floorWave.visible = contact.visible && !flameBurst;
+    if (!contact.visible) return;
+    const direction = incoming ? 1 : -1;
+    waves.forEach((ring, i) => {
+      const age = Math.max(0, (progress - i * 0.15) / (1 - i * 0.15));
+      ring.visible = !flameBurst && age > 0;
+      ring.position.z = direction * (0.02 + 0.38 * age);
+      ring.scale.setScalar(0.1 + 0.74 * Math.sqrt(age));
+      ring.material.opacity = (i ? 0.46 : 0.84) * (1 - age);
+    });
+    if (floorWave.visible) {
+      floorWave.scale.setScalar(0.2 + 2.1 * progress);
+      floorWaveMaterial.opacity = (1 - progress) * 0.68;
+    }
+    plume.visible = flameBurst;
+    if (flameBurst) {
+      plume.position.set(0, -0.11 + 0.36 * progress, direction * 0.22 * progress);
+      plume.scale.setScalar(1.9 * Math.sqrt(1 - progress));
+      plume.scale.x *= 0.65 + 0.76 * progress;
+    }
+    fragments.children.forEach((fragment, i) => {
+      const angle = (i / fragments.children.length) * Math.PI * 2;
+      const radius = (0.09 + progress * (i % 2 ? 0.49 : 0.76)) * (flameBurst ? 0.75 : 1);
+      fragment.position.set(
+        Math.cos(angle) * radius,
+        Math.sin(angle) * radius + (flameBurst ? 0.48 * progress : 0),
+        direction * progress * (0.12 + 0.16 * (i % 3)),
+      );
+      fragment.scale.set(0.016, flameBurst ? 0.054 : 0.15, 0.016).multiplyScalar(1 - progress);
+      fragment.rotation.z = angle - Math.PI / 2;
     });
   }
 
@@ -161,58 +245,18 @@ export function createPowerEffects(arena) {
     if (career.signal && career.signalId !== lastSignal) {
       lastSignal = career.signalId;
       const [actor, family] = career.signal.split(":");
-      if (family === "impact" || family === "flame") {
-        flameBurst = family === "flame";
-        const hand = flameBurst ? 1 : 0;
-        if (actor === "player" && state.ragdollJoints) {
-          flash.position.copy(state.ragdollJoints[0].position);
-        } else {
-          arena.limbs[hand].tip.getWorldPosition(flash.position);
-          // Place incoming energy along the forearm, clear of the first-person near plane.
-          if (state.ragdollJoints) flash.position.lerp(state.ragdollJoints[5 + hand].position, 0.5);
-        }
-        floorWave.position.copy(actor === "player" ? state.opponentPosition : state.playerPosition);
-        floorWave.position.y = 0.016;
-        flash.quaternion.copy(arena.camera.quaternion);
-        sparks.position.copy(flash.position);
-        sparks.quaternion.copy(flash.quaternion);
-        flashMaterial.color.setHex(flameBurst ? FLARE : GOLD);
-        burstAge = 0;
-      }
+      if (family === "impact" || family === "flame") release(state, actor, family);
     }
-    burstAge += dt;
-    const progress = Math.min(1, burstAge / 0.4);
-    flash.visible = progress < 1;
-    floorWave.visible = !flameBurst && flash.visible;
-    sparks.visible = flameBurst && flash.visible;
-    if (flash.visible) {
-      flash.scale.setScalar(0.16 + 0.55 * progress);
-      flashMaterial.opacity = (1 - progress) * 0.8;
-    }
-    if (floorWave.visible) {
-      floorWave.scale.setScalar(0.24 + progress * 1.15);
-      floorWaveMaterial.opacity = (1 - progress) * 0.65;
-    }
-    if (sparks.visible) {
-      sparks.children.forEach((spark, i) => {
-        const angle = (i / sparks.children.length) * Math.PI * 2;
-        const radius = 0.09 + progress * (i % 2 ? 0.43 : 0.27);
-        spark.position.set(
-          Math.cos(angle) * radius,
-          Math.sin(angle) * radius + 0.16 * progress,
-          0.02,
-        );
-        spark.scale.set(0.017, 0.068, 0.017).multiplyScalar(1 - progress);
-        spark.rotation.z = angle - Math.PI / 2;
-      });
-    }
-    if (career.playerScorch > 0) arena.gloves[0].g.getWorldPosition(playerScorch.position);
+    animateRelease(dt);
+    gloveScorch.forEach((burn, hand) => {
+      if (career.playerScorch > 0) arena.gloves[hand].g.getWorldPosition(burn.position);
+      animateScorch(burn, 0.117, state.time + hand * 0.25, career.playerScorch);
+    });
     if (career.opponentScorch > 0) {
       rivalScorch.position.copy(state.opponentPosition);
       rivalScorch.position.y += 1.17;
     }
-    animateScorch(playerScorch, 0.13, state.time, career.playerScorch);
-    animateScorch(rivalScorch, 0.32, state.time, career.opponentScorch);
+    animateScorch(rivalScorch, 0.36, state.time, career.opponentScorch);
   }
 
   function clear() {

@@ -16,10 +16,12 @@ On Windows, you can also use `py -3 -m http.server 8765 --bind 127.0.0.1`. Open 
 
 1. Walk with **WASD** and hold the right mouse button to look around. Approach a station and press **Enter**, or click its sign. You can also use **1** for Rook, **2** for Kiln, **3** for the bag, **4** for the wraps bench and **5** for the glove rack.
 2. Start at the **bag**. With Impact equipped, land a **jab → cross → lead hook** (left click, right click, Shift + left click). The gold marks on your glove tell you when the hook is armed. Step back into range after the shove. **M** returns you to the gym.
-3. Enter **Rook's** door. Rook uses the same Impact recipe. Watch his lead glove after two clean hits and try to slip, guard or interrupt the hook. Your first win pays **6 credits** and unlocks **Kiln**. The gym chalkboard posts your result.
+3. Enter **Rook's** door. Rook uses the same Impact recipe. When he lands jab → cross, watch the lead glove. Duck the hook or guard high, then punish during recovery. Your first win pays **6 credits** and unlocks **Kiln**. The gym chalkboard posts your result.
 4. Spend **5 credits** at the wraps bench for **Long Push**. Try the same three inputs at the bag again to feel the 30% stronger shove. At the glove rack you can switch to **Flame** for free. Its **cross → jab → rear hook** (right click, left click, Shift + right click) applies Scorch at close range. Kiln fights with Flame.
 
 Each link allows 2.4 seconds for the next clean contact. A miss or block resets the sequence. In a ranked fight, varied defenses, interruptions and releases earn applause. Every four applause reaches a new payout tier, up to six tiers per rival. You earn the difference over your previous best for that rival, even on a loss. Practice and abandoned bouts pay nothing. Your purse, best tiers, equipped power, wraps and unlocks are saved in this browser on this address.
+
+Kiln closes distance faster than Rook. A jab during his windup can meet his guard. If you see his rear glove arm while your Impact is ready, shove him out of range before the hook lands. If Kiln is already backed against the ropes, ducking or guarding the hook gives you a safer opening.
 
 ## Default controls
 

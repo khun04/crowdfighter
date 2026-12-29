@@ -16,7 +16,12 @@ async function startGame() {
   const effects = createPowerEffects(arena);
   const updateRagdoll = createRagdoll(arena);
   const audio = createAudio();
-  const game = createGame({ hiss: audio.hiss, thud: audio.thud, burst: arena.burst });
+  const game = createGame({
+    hiss: audio.hiss,
+    thud: audio.thud,
+    burst: arena.burst,
+    powerRelease: audio.powerRelease,
+  });
   const store = await openCareer();
   let profile = await store.read();
   let mode = "loading";

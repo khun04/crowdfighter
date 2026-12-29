@@ -190,8 +190,10 @@ export function animateOpponent(arena, state, { dt, forward }, prompts, updateRa
   opponent.updateMatrixWorld(true);
 
   updateRagdoll(state, dt);
-  prompt.visible =
-    prompts && !state.knockout && (state.phase === "wind" || state.phase === "strike");
+  // In ranked bouts the shoulder and hand move before the optional defense prompt appears.
+  const ranked = state.career && state.career.rival !== "bag";
+  const windCue = state.phase === "wind" && (!ranked || progress >= 0.55);
+  prompt.visible = prompts && !state.knockout && (windCue || state.phase === "strike");
   if (prompt.visible) {
     prompt.material.map = promptTextures[attack.num];
     limbs[attack.limb].tip.getWorldPosition(prompt.position);

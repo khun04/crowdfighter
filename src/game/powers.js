@@ -5,10 +5,23 @@ export const RECIPES = {
 };
 
 export const RIVALS = {
-  rook: { family: "impact", health: 135, combos: [[0, 1, 2], [0], [0, 1, 2], [1, 0]] },
+  rook: {
+    family: "impact",
+    health: 290,
+    pace: 1,
+    chase: 2.6,
+    combos: [
+      [0, 1, 2],
+      [0, 6],
+      [0, 1, 2],
+      [1, 0, 1],
+    ],
+  },
   kiln: {
     family: "flame",
-    health: 165,
+    health: 375,
+    pace: 1.12,
+    chase: 3,
     combos: [
       [1, 0, 3],
       [1, 1],
